@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>docmap — 인터랙티브 상호참조 맵</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; font-family: system-ui, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; }
+  #app { display:flex; flex-direction:column; height:100vh; }
+  #bar { padding:8px 12px; border-bottom:1px solid #e0e0e0; display:flex; gap:10px; align-items:center; flex-wrap:wrap; font-size:13px; background:#fafafa; }
+  #bar button { font:inherit; padding:4px 10px; border:1px solid #ccc; border-radius:6px; background:#fff; cursor:pointer; }
+  #bar button:hover:not(:disabled) { background:#f0f0f0; }
+  #bar button:disabled { opacity:.5; cursor:default; }
+  #hint { color:#888; }
+  #canvas { flex:1; position:relative; overflow:hidden; background:#fff; touch-action:none; }
+  #stage { position:absolute; top:0; left:0; will-change:transform; transition:opacity .15s; user-select:none; -webkit-user-select:none; }
+  #stage svg { max-width:none !important; height:auto; }
+  #stage .node { cursor:pointer; }
+  #stage .dim { opacity:.12; transition:opacity .15s; }
+  #stage .gone { display:none; }
+  #tip { position:absolute; pointer-events:none; max-width:360px; background:#222; color:#fff; padding:6px 9px; border-radius:6px; font-size:12px; line-height:1.45; opacity:0; transition:opacity .1s; z-index:10; }
+  #tip .tip-src { margin-top:4px; padding-top:4px; border-top:1px solid #555; color:#bbb; font-size:11px; }
+  #loading { position:absolute; top:12px; left:12px; color:#888; font-size:13px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="bar">
+    <strong>전체 상호참조 맵</strong>
+    <button id="reset">전체 보기</button>
+    <button id="zin">+ 확대</button>
+    <button id="zout">− 축소</button>
+    <button id="zfit">맞춤</button>
+    <span id="hint">노드 더블클릭 = 관련 항목만 모아보기 · 빈 공간 더블클릭 = 전체 보기 · 휠 = 확대/축소 · 드래그 = 이동</span>
+  </div>
+  <div id="canvas">
+    <div id="stage"></div>
+    <div id="loading">맵 로딩 중…</div>
+    <div id="tip"></div>
+  </div>
+</div>
+<script type="module">
+import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs';
+const DATA = /*DATA_START*/{"nodes":[{"id":"R-001","label":"강좌 운영 현황 요약","full":"강좌 운영 현황 요약","type":"r","priority":"P0","resolved":true},{"id":"SC-01","label":"일상 운영 현황 확인","full":"일상 운영 현황 확인","type":"sc","priority":null,"resolved":true},{"id":"SC-03","label":"수시 보고 요청 대응","full":"수시 보고 요청 대응","type":"sc","priority":null,"resolved":true},{"id":"UX-P01-001","label":"초기 로드 시 현재 연도 강좌 지표 즉시 표시","full":"통계 화면 초기 로드 완료 시, 별도 조작이나 스크롤 없이 현재 연도의 강좌 운영 지표(전체·기간형·상시형 구분)가 뷰포트 내에 표시되어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-002","label":"강좌 지표 전년 대비 증감·방향 표시","full":"각 강좌 지표에 인접하여 전년 대비 증감 수치와 증가·감소 방향이 함께 표시되어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-003","label":"감소 지표 색상·기호 2속성 구분","full":"전년 대비 감소한 지표는 색상과 방향 기호(▲/▼ 또는 동등한 시각 요소) 두 가지 이상의 시각 속성으로 유지·증가 지표와 구분되어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-004","label":"현재 연도 진행 중 기준 표시","full":"현재 연도 데이터를 볼 때 이 수치가 진행 중 기준임을 화면 내에서 확인할 수 있어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-005","label":"강좌 지표 집계 기준 화면 내 확인","full":"각 강좌 지표 명칭에 인접하여 FRD §3-1에 정의된 해당 지표의 집계 기준을 화면 이탈 없이 확인할 수 있어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-021","label":"기본 현재 연도·조회 연도 표시","full":"화면 초기 접속 시 기본 조회 연도는 현재 연도이며, 사용자가 현재 어느 연도의 데이터를 조회 중인지 화면에서 확인할 수 있어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-COM-001","label":"조회 중 진행 안내(3초 내 로드)","full":"집계 데이터 조회 중에는 처리가 진행 중임을 인식할 수 있는 안내가 화면에 표시되어야 한다. 강좌·수강·이수·추이·분포·이수율 보드 각 영역별로 개별 표시되어야 하며, 현황 요약 초기 로드는 3초 이내 완료되어야 한다(SC-01·SC-06의 5분 이내 현황 파악 목표)","type":"ux","priority":null,"resolved":true},{"id":"UX-COM-002","label":"조회 실패 안내·재조회 제공","full":"집계 조회 실패 시 해당 영역의 수치가 초기화되고 실패 안내 메시지가 표시되어야 하며, 사용자가 재조회를 시도할 수 있는 방법이 제공되어야 한다. 한 영역의 실패가 다른 영역의 조회를 막지 않아야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-COM-004","label":"유형 소계 합 = 전체 일치 확인","full":"기간형·상시형 소계 합산이 전체 강좌 수와 일치함을 같은 화면에서 확인할 수 있어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-COM-005","label":"권한 없는 사용자 진입 차단","full":"통계 화면은 권한 없는 사용자에게 진입 자체가 차단되어야 하며, 접근 시도 시 권한 없음을 안내하는 메시지가 표시되어야 한다","type":"ux","priority":null,"resolved":true},{"id":"R-002","label":"연도별 강좌 운영 추이 비교","full":"연도별 강좌 운영 추이 비교","type":"r","priority":"P0","resolved":true},{"id":"SC-02","label":"연도별 강좌 운영 추이 분석","full":"연도별 강좌 운영 추이 분석","type":"sc","priority":null,"resolved":true},{"id":"UX-P01-006","label":"비교 연도 자유 선택(상한 없음)","full":"비교 대상 연도를 1개년 이상 자유롭게 선택하여 추이를 확인할 수 있어야 한다. 선택 가능한 연도 수에 상한이 없어야 하며, 선택 연도 수가 많아 처리 시간이 증가할 경우 시스템이 이를 안내해야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-009","label":"연도별 증감율 자동 표시(없으면 -)","full":"연도별 증감율을 자동으로 확인할 수 있어야 하며, 전년도 데이터가 없는 경우 \"-\"으로 명시되어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-010","label":"데이터 없는 연도 '데이터 없음' 표시","full":"데이터가 없는 연도를 선택했을 때 빈 칸이 아닌 \"데이터 없음\"으로 명시된 항목을 확인할 수 있어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-011","label":"추이 표/시각화 선택·전환","full":"추이를 수치 표 또는 시각화 중 선택하여 확인할 수 있어야 하며, 이 선택을 자유롭게 전환할 수 있어야 한다. 비교 뷰 상태에서도 이 선택이 유효해야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-COM-003","label":"0건 '0' / 없음 '-' 구분","full":"집계 결과가 0건인 항목은 \"0\"으로, 해당 연도·조건에 데이터 자체가 없는 항목은 \"-\" 또는 \"데이터 없음\"으로 구분하여 명시되어야 한다. 빈 칸은 허용되지 않는다","type":"ux","priority":null,"resolved":true},{"id":"R-003","label":"기간형·상시형 강좌 구분 집계","full":"기간형·상시형 강좌 구분 집계","type":"r","priority":"P0","resolved":true},{"id":"UX-P01-007","label":"유형(기간형/상시형) 단일 필터","full":"기간형 또는 상시형 중 하나를 선택하여 해당 유형의 강좌·수강·이수 지표만 볼 수 있어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-008","label":"전체 선택 시 유형별 소계 구분","full":"\"전체\" 선택 시 기간형·상시형 소계가 별도로 구분되어 각 유형의 추이를 독립적으로 비교할 수 있어야 한다","type":"ux","priority":null,"resolved":true},{"id":"R-004","label":"보고용 데이터 추출","full":"보고용 데이터 추출","type":"r","priority":"P1","resolved":true},{"id":"SC-04","label":"보고 자료 준비","full":"보고 자료 준비","type":"sc","priority":null,"resolved":true},{"id":"SC-09","label":"수강·이수 보고 자료 추출","full":"수강·이수 보고 자료 추출","type":"sc","priority":null,"resolved":true},{"id":"UX-P01-012","label":"화면 조건 반영 파일 즉시 내려받기","full":"현재 화면에 설정된 기준 연도·연도 범위·유형·서브 카탈로그 조건이 그대로 반영된 파일을 즉시 내려받을 수 있어야 한다. 파일은 강좌·수강·이수 지표를 모두 포괄해야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-013","label":"30초 내 내려받기·진행/실패 안내","full":"화면 전환 없이 내려받기를 실행할 수 있어야 하며, 30초 이내에 파일이 제공되어야 한다. 파일 생성 중에는 처리 중임을 인지할 수 있어야 하고, 생성 실패 시 실패 안내와 재시도 방법이 제공되어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-014","label":"파일 내 집계 조건 명시","full":"내려받은 파일 안에서 집계 조건(대상 카탈로그·연도 범위·강좌 유형·집계 기준·이수율 정의)을 직접 확인할 수 있어야 한다. 파일만으로 어떤 조건의 데이터인지 식별 가능해야 한다","type":"ux","priority":null,"resolved":true},{"id":"R-005","label":"서브 카탈로그별 통계 조회","full":"서브 카탈로그별 통계 조회","type":"r","priority":"P0","resolved":true},{"id":"SC-05","label":"서브 카탈로그(기관)별 운영 현황 조회","full":"서브 카탈로그(기관)별 운영 현황 조회","type":"sc","priority":null,"resolved":true},{"id":"SC-10","label":"서브 카탈로그(기관)별 수강·이수 현황 조회","full":"서브 카탈로그(기관)별 수강·이수 현황 조회","type":"sc","priority":null,"resolved":true},{"id":"UX-P01-015","label":"서브 카탈로그 단일·복수 선택 조회","full":"서브 카탈로그 목록을 확인하고 단일 또는 복수로 선택하여 해당 범위의 강좌·수강·이수 통계를 즉시 확인할 수 있어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-016","label":"미선택 시 전체(메인) 범위","full":"서브 카탈로그를 선택하지 않은 기본 상태에서는 전체(메인 카탈로그) 범위의 통계가 표시되어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-017","label":"모두 해제 시 전체 범위 복귀","full":"선택한 서브 카탈로그를 모두 해제하면 즉시 전체(메인 카탈로그) 범위로 돌아가야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-018","label":"복수 선택 시 기관별 비교 뷰","full":"복수의 서브 카탈로그를 선택했을 때, 기관 간 비교를 명시적으로 전환하여 기관별 강좌 운영·수강·이수 지표를 나란히 비교할 수 있어야 한다. 현황 요약과 동일한 지표 구성으로 각각 집계되어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-019","label":"비교 뷰서도 연도·유형·표 선택 적용","full":"비교 뷰에서도 기준 연도·연도 범위 선택, 기간형·상시형 유형 필터, 표·시각화 선택을 동일하게 사용할 수 있어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-020","label":"3개 이상 동시 비교 지원","full":"3개 이상의 서브 카탈로그를 동시에 선택해도 기관별 지표를 모두 확인할 수 있어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-022","label":"필터 조건 새로고침 후 유지","full":"선택된 기준 연도·연도 범위·유형 필터·서브 카탈로그 조건은 브라우저 새로고침 후에도 유지되어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-023","label":"비교 뷰 가로 스크롤","full":"비교 뷰에서 선택한 서브 카탈로그 수가 많아 화면 너비를 초과하는 경우, 가로 스크롤을 통해 나머지 기관의 지표를 확인할 수 있어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-COM-006","label":"멀티 도메인 데이터 격리","full":"멀티 도메인(다중 대학) 환경에서 각 도메인(대학)의 담당자는 자신의 도메인에 속한 데이터만 접근할 수 있어야 하며, 다른 도메인 데이터는 노출되지 않아야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-COM-007","label":"복수 도메인 권한 시 각 도메인 접근","full":"복수의 도메인(대학)에 대한 운영 관리 권한을 부여받은 계정은 해당 도메인 각각의 데이터에 접근할 수 있어야 한다. 접근 가능 도메인의 범위는 계정의 운영 관리 권한 설정에 따라 결정된다","type":"ux","priority":null,"resolved":true},{"id":"R-006","label":"수강자 현황 요약","full":"수강자 현황 요약","type":"r","priority":"P0","resolved":true},{"id":"SC-06","label":"수강자 현황 확인","full":"수강자 현황 확인","type":"sc","priority":null,"resolved":true},{"id":"UX-P01-026","label":"초기 로드 시 현재 연도 수강 건수 표시","full":"통계 화면 초기 로드 완료 시, 현재 연도의 수강 건수(신규 수강 유입)가 별도 조작 없이 화면에 표시되어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-027","label":"수강 건수 전년 대비 증감(없으면 -)","full":"수강 건수에 인접하여 전년 대비 증감 수치와 방향이 함께 표시되며, 전년도 데이터가 없는 경우 \"-\"으로 명시되어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-028","label":"진행 중 연도 수강 증감 기준 표시","full":"진행 중(현재) 연도의 수강 증감 수치는 진행 중인 연도 기준임을 화면 내에서 확인할 수 있어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-029","label":"감소 수강 지표 색상·기호 2속성 구분","full":"전년 대비 감소한 수강 지표는 색상과 방향 기호 두 가지 이상의 시각 속성으로 구분되어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-030","label":"수강 건수 집계 기준·수강자 수 동일 안내","full":"수강 건수의 §3-2 집계 기준 정의(헤드카운트, 수강 신청 연도 귀속)를 화면 이탈 없이 확인할 수 있어야 하며, 이 수치가 강좌 영역의 수강자 수와 동일 기준임을 인지할 수 있어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-035","label":"수강→학습 시작→이수 전환 흐름·비율","full":"학습 시작·이수 전환의 흐름(수강 신청 → 학습 시작 → 이수 완료)과 각 단계의 비율(시작률·이수율)을 한 영역에서 따라 읽을 수 있어야 한다. 이 흐름은 당해 연도 신규 등록자 코호트 기준이며 연간 누적 수강과 모수가 다름을 함께 안내해야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-COM-008","label":"기준 연도 단일 선택·전 영역 갱신","full":"기준 연도를 단일로 선택할 수 있어야 하며, 기준 연도 변경 시 강좌·수강·이수 전 영역의 수치가 해당 연도 기준으로 일관되게 갱신되어야 한다. 연도 표기는 \"{연도}년\" 또는 \"{연도}\"로 통일되어야 한다(혼용 금지)","type":"ux","priority":null,"resolved":true},{"id":"UX-COM-010","label":"수강 건수 = 수강자 수 동일 기준 표시","full":"수강·이수 영역의 수강 건수와 강좌 영역의 수강자 수가 동일 기준(헤드카운트)임이 화면에서 모순 없이 표시되어, 두 관점의 수치가 일치함을 사용자가 확인할 수 있어야 한다","type":"ux","priority":null,"resolved":true},{"id":"R-007","label":"이수 현황 요약","full":"이수 현황 요약","type":"r","priority":"P0","resolved":true},{"id":"SC-07","label":"이수 현황 및 이수율 분석","full":"이수 현황 및 이수율 분석","type":"sc","priority":null,"resolved":true},{"id":"UX-P01-036","label":"코호트 이수 건수 확인","full":"해당 연도 수강 신청자 코호트의 이수 건수를 화면에서 확인할 수 있어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-037","label":"이수율 3종 나란히·관점 구분 제시","full":"이수율 3종(누적 등록자·현원 등록자·신규 등록자)을 한 화면에서 나란히 확인할 수 있어야 하며, 각 이수율은 보고 목적에 따라 선택해 읽을 수 있도록 관점 구분(장기 소화율 / 당해 운영 성과 / 신규 성취도)이 함께 제시되어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-038","label":"이수 건수·이수율 전년 대비 증감","full":"이수 건수와 각 이수율에 인접하여 전년 대비 증감 수치가 표시되어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-039","label":"진행 중 연도 코호트 미완결 안내(3종)","full":"진행 중(현재) 연도의 이수율은 당해 연도 코호트(신규 등록자)가 아직 완결되지 않았음을 함께 확인할 수 있어야 하며, 이는 이수율 3종 모두에 적용되어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-041","label":"이수 건수·이수율 집계 기준 확인","full":"이수 건수·이수율의 §3-2 집계 기준 정의를 화면 내에서 확인할 수 있어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-COM-009","label":"연도 귀속 기준 병기(§3-1 vs §3-2)","full":"수강 신청 연도 귀속(신규 등록자 이수율 기준)으로 산정되는 영역의 연도 표기 옆에 그 귀속 기준을 함께 확인할 수 있어야 하며, 강좌 지표(§3-1)와 수강·이수 지표(§3-2)의 연도 귀속 기준이 다름을 사용자가 혼동하지 않도록 안내되어야 한다","type":"ux","priority":null,"resolved":true},{"id":"R-008","label":"이수율 집계 기준 신뢰 확보 (3종 + 유형별 분리)","full":"이수율 집계 기준 신뢰 확보 (3종 + 유형별 분리)","type":"r","priority":"P0","resolved":true},{"id":"UX-P01-040","label":"기간형·상시형 이수율 분리 비교","full":"전체 이수율과 별도로 기간형 강좌 이수율과 상시형 강좌 이수율을 각각 분리하여 비교할 수 있어야 하며, 유형별 이수율이 신규 등록자(코호트) 기준임을 인지할 수 있어야 한다","type":"ux","priority":null,"resolved":true},{"id":"R-009","label":"학습 참여 실태 파악 (당해 코호트 학습 시작률)","full":"학습 참여 실태 파악 (당해 코호트 학습 시작률)","type":"r","priority":"P0","resolved":true},{"id":"UX-P01-031","label":"코호트 학습 시작자·미시작자 병기","full":"당해 연도 수강 신청 코호트의 학습 시작자 수와 학습 시작자 비율을, 학습 미시작자 수·비율과 나란히 별도로 확인할 수 있어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-032","label":"학습 시작 기준·시작률 전년 대비 증감","full":"학습 시작 기준(강좌 콘텐츠 1회 이상 접근)을 §3-2 정의에 따라 화면 내에서 확인할 수 있어야 하며, 학습 시작자 비율의 전년 대비 증감을 확인할 수 있어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-033","label":"학습 시작률 유형별(기간형·상시형) 확인","full":"학습 시작률을 강좌 유형(기간형·상시형)별로도 확인할 수 있어야 하며, 등록과 학습 시작의 간극이 큰 상시형에서 그 차이를 인지할 수 있어야 한다","type":"ux","priority":null,"resolved":true},{"id":"R-010","label":"카테고리·주관 부서별 분포","full":"카테고리·주관 부서별 분포","type":"r","priority":"P1","resolved":true},{"id":"UX-P01-034","label":"수강 신청자 카테고리·부서별 분포","full":"당해 연도 수강 신청자의 카테고리별·주관 부서별 분포를 화면에서 확인할 수 있어야 하며, 강좌가 복수 카테고리를 가질 경우 각 카테고리에 중복 집계됨을 인지할 수 있어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-042","label":"이수자 카테고리·부서별 분포(수강자와 정렬)","full":"해당 연도 이수자의 카테고리별·주관 부서별 분포를 화면에서 확인할 수 있어야 하며, 수강자 분포와 동일 항목이 같은 순서로 정렬되어 시각적으로 비교할 수 있어야 한다","type":"ux","priority":null,"resolved":true},{"id":"R-011","label":"연도별 수강·이수 추이 비교","full":"연도별 수강·이수 추이 비교","type":"r","priority":"P1","resolved":true},{"id":"SC-08","label":"연도별 수강·이수 추이 비교","full":"연도별 수강·이수 추이 비교","type":"sc","priority":null,"resolved":true},{"id":"UX-P01-043","label":"추이서 당해·누적 이수율 같은 관점 비교","full":"수강·이수 추이에서 당해 코호트 이수율(신규 등록자)과 누적 등록자 이수율을 함께 확인하여, 두 해 이상에 걸친 강좌의 연도별 추이를 같은 관점끼리 비교할 수 있어야 한다","type":"ux","priority":null,"resolved":true},{"id":"UX-P01-044","label":"미선택 시 '1개 이상 선택' 안내","full":"추이 비교에서 비교할 연도 또는 표시 지표가 하나도 선택되지 않은 경우, 빈 화면 대신 \"1개 이상 선택\" 안내를 확인할 수 있어야 한다","type":"ux","priority":null,"resolved":true}],"edges":[{"source":"SC-01","target":"R-001"},{"source":"SC-03","target":"R-001"},{"source":"R-001","target":"UX-P01-001"},{"source":"R-001","target":"UX-P01-002"},{"source":"R-001","target":"UX-P01-003"},{"source":"R-001","target":"UX-P01-004"},{"source":"R-001","target":"UX-P01-005"},{"source":"R-001","target":"UX-P01-021"},{"source":"R-001","target":"UX-COM-001"},{"source":"R-001","target":"UX-COM-002"},{"source":"R-001","target":"UX-COM-004"},{"source":"R-001","target":"UX-COM-005"},{"source":"SC-02","target":"R-002"},{"source":"R-002","target":"UX-P01-006"},{"source":"R-002","target":"UX-P01-009"},{"source":"R-002","target":"UX-P01-010"},{"source":"R-002","target":"UX-P01-011"},{"source":"R-002","target":"UX-COM-003"},{"source":"SC-01","target":"R-003"},{"source":"SC-02","target":"R-003"},{"source":"R-003","target":"UX-P01-007"},{"source":"R-003","target":"UX-P01-008"},{"source":"SC-03","target":"R-004"},{"source":"SC-04","target":"R-004"},{"source":"SC-09","target":"R-004"},{"source":"R-004","target":"UX-P01-012"},{"source":"R-004","target":"UX-P01-013"},{"source":"R-004","target":"UX-P01-014"},{"source":"SC-05","target":"R-005"},{"source":"SC-10","target":"R-005"},{"source":"R-005","target":"UX-P01-015"},{"source":"R-005","target":"UX-P01-016"},{"source":"R-005","target":"UX-P01-017"},{"source":"R-005","target":"UX-P01-018"},{"source":"R-005","target":"UX-P01-019"},{"source":"R-005","target":"UX-P01-020"},{"source":"R-005","target":"UX-P01-022"},{"source":"R-005","target":"UX-P01-023"},{"source":"R-005","target":"UX-COM-006"},{"source":"R-005","target":"UX-COM-007"},{"source":"SC-06","target":"R-006"},{"source":"R-006","target":"UX-P01-026"},{"source":"R-006","target":"UX-P01-027"},{"source":"R-006","target":"UX-P01-028"},{"source":"R-006","target":"UX-P01-029"},{"source":"R-006","target":"UX-P01-030"},{"source":"R-006","target":"UX-P01-035"},{"source":"R-006","target":"UX-COM-008"},{"source":"R-006","target":"UX-COM-010"},{"source":"SC-07","target":"R-007"},{"source":"R-007","target":"UX-P01-036"},{"source":"R-007","target":"UX-P01-037"},{"source":"R-007","target":"UX-P01-038"},{"source":"R-007","target":"UX-P01-039"},{"source":"R-007","target":"UX-P01-041"},{"source":"R-007","target":"UX-COM-009"},{"source":"SC-07","target":"R-008"},{"source":"R-008","target":"UX-P01-037"},{"source":"R-008","target":"UX-P01-040"},{"source":"R-008","target":"UX-P01-041"},{"source":"SC-06","target":"R-009"},{"source":"SC-07","target":"R-009"},{"source":"R-009","target":"UX-P01-031"},{"source":"R-009","target":"UX-P01-032"},{"source":"R-009","target":"UX-P01-033"},{"source":"SC-06","target":"R-010"},{"source":"SC-07","target":"R-010"},{"source":"R-010","target":"UX-P01-034"},{"source":"R-010","target":"UX-P01-042"},{"source":"SC-08","target":"R-011"},{"source":"R-011","target":"UX-P01-043"},{"source":"R-011","target":"UX-P01-044"}]}/*DATA_END*/;
+const MERMAID = /*MMD_START*/"graph LR\n  R_001[\"R-001<br/>강좌 운영 현황 요약\"]:::r0\n  SC_01[\"SC-01<br/>일상 운영 현황 확인\"]:::sc\n  SC_03[\"SC-03<br/>수시 보고 요청 대응\"]:::sc\n  UX_P01_001[\"UX-P01-001<br/>초기 로드 시 현재 연도 강좌 지표 즉시 표시\"]:::ux\n  UX_P01_002[\"UX-P01-002<br/>강좌 지표 전년 대비 증감·방향 표시\"]:::ux\n  UX_P01_003[\"UX-P01-003<br/>감소 지표 색상·기호 2속성 구분\"]:::ux\n  UX_P01_004[\"UX-P01-004<br/>현재 연도 진행 중 기준 표시\"]:::ux\n  UX_P01_005[\"UX-P01-005<br/>강좌 지표 집계 기준 화면 내 확인\"]:::ux\n  UX_P01_021[\"UX-P01-021<br/>기본 현재 연도·조회 연도 표시\"]:::ux\n  UX_COM_001[\"UX-COM-001<br/>조회 중 진행 안내(3초 내 로드)\"]:::ux\n  UX_COM_002[\"UX-COM-002<br/>조회 실패 안내·재조회 제공\"]:::ux\n  UX_COM_004[\"UX-COM-004<br/>유형 소계 합 = 전체 일치 확인\"]:::ux\n  UX_COM_005[\"UX-COM-005<br/>권한 없는 사용자 진입 차단\"]:::ux\n  R_002[\"R-002<br/>연도별 강좌 운영 추이 비교\"]:::r0\n  SC_02[\"SC-02<br/>연도별 강좌 운영 추이 분석\"]:::sc\n  UX_P01_006[\"UX-P01-006<br/>비교 연도 자유 선택(상한 없음)\"]:::ux\n  UX_P01_009[\"UX-P01-009<br/>연도별 증감율 자동 표시(없으면 -)\"]:::ux\n  UX_P01_010[\"UX-P01-010<br/>데이터 없는 연도 '데이터 없음' 표시\"]:::ux\n  UX_P01_011[\"UX-P01-011<br/>추이 표/시각화 선택·전환\"]:::ux\n  UX_COM_003[\"UX-COM-003<br/>0건 '0' / 없음 '-' 구분\"]:::ux\n  R_003[\"R-003<br/>기간형·상시형 강좌 구분 집계\"]:::r0\n  UX_P01_007[\"UX-P01-007<br/>유형(기간형/상시형) 단일 필터\"]:::ux\n  UX_P01_008[\"UX-P01-008<br/>전체 선택 시 유형별 소계 구분\"]:::ux\n  R_004[\"R-004<br/>보고용 데이터 추출\"]:::r1\n  SC_04[\"SC-04<br/>보고 자료 준비\"]:::sc\n  SC_09[\"SC-09<br/>수강·이수 보고 자료 추출\"]:::sc\n  UX_P01_012[\"UX-P01-012<br/>화면 조건 반영 파일 즉시 내려받기\"]:::ux\n  UX_P01_013[\"UX-P01-013<br/>30초 내 내려받기·진행/실패 안내\"]:::ux\n  UX_P01_014[\"UX-P01-014<br/>파일 내 집계 조건 명시\"]:::ux\n  R_005[\"R-005<br/>서브 카탈로그별 통계 조회\"]:::r0\n  SC_05[\"SC-05<br/>서브 카탈로그(기관)별 운영 현황 조회\"]:::sc\n  SC_10[\"SC-10<br/>서브 카탈로그(기관)별 수강·이수 현황 조회\"]:::sc\n  UX_P01_015[\"UX-P01-015<br/>서브 카탈로그 단일·복수 선택 조회\"]:::ux\n  UX_P01_016[\"UX-P01-016<br/>미선택 시 전체(메인) 범위\"]:::ux\n  UX_P01_017[\"UX-P01-017<br/>모두 해제 시 전체 범위 복귀\"]:::ux\n  UX_P01_018[\"UX-P01-018<br/>복수 선택 시 기관별 비교 뷰\"]:::ux\n  UX_P01_019[\"UX-P01-019<br/>비교 뷰서도 연도·유형·표 선택 적용\"]:::ux\n  UX_P01_020[\"UX-P01-020<br/>3개 이상 동시 비교 지원\"]:::ux\n  UX_P01_022[\"UX-P01-022<br/>필터 조건 새로고침 후 유지\"]:::ux\n  UX_P01_023[\"UX-P01-023<br/>비교 뷰 가로 스크롤\"]:::ux\n  UX_COM_006[\"UX-COM-006<br/>멀티 도메인 데이터 격리\"]:::ux\n  UX_COM_007[\"UX-COM-007<br/>복수 도메인 권한 시 각 도메인 접근\"]:::ux\n  R_006[\"R-006<br/>수강자 현황 요약\"]:::r0\n  SC_06[\"SC-06<br/>수강자 현황 확인\"]:::sc\n  UX_P01_026[\"UX-P01-026<br/>초기 로드 시 현재 연도 수강 건수 표시\"]:::ux\n  UX_P01_027[\"UX-P01-027<br/>수강 건수 전년 대비 증감(없으면 -)\"]:::ux\n  UX_P01_028[\"UX-P01-028<br/>진행 중 연도 수강 증감 기준 표시\"]:::ux\n  UX_P01_029[\"UX-P01-029<br/>감소 수강 지표 색상·기호 2속성 구분\"]:::ux\n  UX_P01_030[\"UX-P01-030<br/>수강 건수 집계 기준·수강자 수 동일 안내\"]:::ux\n  UX_P01_035[\"UX-P01-035<br/>수강→학습 시작→이수 전환 흐름·비율\"]:::ux\n  UX_COM_008[\"UX-COM-008<br/>기준 연도 단일 선택·전 영역 갱신\"]:::ux\n  UX_COM_010[\"UX-COM-010<br/>수강 건수 = 수강자 수 동일 기준 표시\"]:::ux\n  R_007[\"R-007<br/>이수 현황 요약\"]:::r0\n  SC_07[\"SC-07<br/>이수 현황 및 이수율 분석\"]:::sc\n  UX_P01_036[\"UX-P01-036<br/>코호트 이수 건수 확인\"]:::ux\n  UX_P01_037[\"UX-P01-037<br/>이수율 3종 나란히·관점 구분 제시\"]:::ux\n  UX_P01_038[\"UX-P01-038<br/>이수 건수·이수율 전년 대비 증감\"]:::ux\n  UX_P01_039[\"UX-P01-039<br/>진행 중 연도 코호트 미완결 안내(3종)\"]:::ux\n  UX_P01_041[\"UX-P01-041<br/>이수 건수·이수율 집계 기준 확인\"]:::ux\n  UX_COM_009[\"UX-COM-009<br/>연도 귀속 기준 병기(§3-1 vs §3-2)\"]:::ux\n  R_008[\"R-008<br/>이수율 집계 기준 신뢰 확보 (3종 + 유형별 분리)\"]:::r0\n  UX_P01_040[\"UX-P01-040<br/>기간형·상시형 이수율 분리 비교\"]:::ux\n  R_009[\"R-009<br/>학습 참여 실태 파악 (당해 코호트 학습 시작률)\"]:::r0\n  UX_P01_031[\"UX-P01-031<br/>코호트 학습 시작자·미시작자 병기\"]:::ux\n  UX_P01_032[\"UX-P01-032<br/>학습 시작 기준·시작률 전년 대비 증감\"]:::ux\n  UX_P01_033[\"UX-P01-033<br/>학습 시작률 유형별(기간형·상시형) 확인\"]:::ux\n  R_010[\"R-010<br/>카테고리·주관 부서별 분포\"]:::r1\n  UX_P01_034[\"UX-P01-034<br/>수강 신청자 카테고리·부서별 분포\"]:::ux\n  UX_P01_042[\"UX-P01-042<br/>이수자 카테고리·부서별 분포(수강자와 정렬)\"]:::ux\n  R_011[\"R-011<br/>연도별 수강·이수 추이 비교\"]:::r1\n  SC_08[\"SC-08<br/>연도별 수강·이수 추이 비교\"]:::sc\n  UX_P01_043[\"UX-P01-043<br/>추이서 당해·누적 이수율 같은 관점 비교\"]:::ux\n  UX_P01_044[\"UX-P01-044<br/>미선택 시 '1개 이상 선택' 안내\"]:::ux\n  SC_01 --> R_001\n  SC_03 --> R_001\n  R_001 --> UX_P01_001\n  R_001 --> UX_P01_002\n  R_001 --> UX_P01_003\n  R_001 --> UX_P01_004\n  R_001 --> UX_P01_005\n  R_001 --> UX_P01_021\n  R_001 --> UX_COM_001\n  R_001 --> UX_COM_002\n  R_001 --> UX_COM_004\n  R_001 --> UX_COM_005\n  SC_02 --> R_002\n  R_002 --> UX_P01_006\n  R_002 --> UX_P01_009\n  R_002 --> UX_P01_010\n  R_002 --> UX_P01_011\n  R_002 --> UX_COM_003\n  SC_01 --> R_003\n  SC_02 --> R_003\n  R_003 --> UX_P01_007\n  R_003 --> UX_P01_008\n  SC_03 --> R_004\n  SC_04 --> R_004\n  SC_09 --> R_004\n  R_004 --> UX_P01_012\n  R_004 --> UX_P01_013\n  R_004 --> UX_P01_014\n  SC_05 --> R_005\n  SC_10 --> R_005\n  R_005 --> UX_P01_015\n  R_005 --> UX_P01_016\n  R_005 --> UX_P01_017\n  R_005 --> UX_P01_018\n  R_005 --> UX_P01_019\n  R_005 --> UX_P01_020\n  R_005 --> UX_P01_022\n  R_005 --> UX_P01_023\n  R_005 --> UX_COM_006\n  R_005 --> UX_COM_007\n  SC_06 --> R_006\n  R_006 --> UX_P01_026\n  R_006 --> UX_P01_027\n  R_006 --> UX_P01_028\n  R_006 --> UX_P01_029\n  R_006 --> UX_P01_030\n  R_006 --> UX_P01_035\n  R_006 --> UX_COM_008\n  R_006 --> UX_COM_010\n  SC_07 --> R_007\n  R_007 --> UX_P01_036\n  R_007 --> UX_P01_037\n  R_007 --> UX_P01_038\n  R_007 --> UX_P01_039\n  R_007 --> UX_P01_041\n  R_007 --> UX_COM_009\n  SC_07 --> R_008\n  R_008 --> UX_P01_037\n  R_008 --> UX_P01_040\n  R_008 --> UX_P01_041\n  SC_06 --> R_009\n  SC_07 --> R_009\n  R_009 --> UX_P01_031\n  R_009 --> UX_P01_032\n  R_009 --> UX_P01_033\n  SC_06 --> R_010\n  SC_07 --> R_010\n  R_010 --> UX_P01_034\n  R_010 --> UX_P01_042\n  SC_08 --> R_011\n  R_011 --> UX_P01_043\n  R_011 --> UX_P01_044\n  classDef sc fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20;\n  classDef r0 fill:#e3f2fd,stroke:#1565c0,color:#0d47a1;\n  classDef r1 fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c;\n  classDef ux fill:#fff3e0,stroke:#ef6c00,color:#e65100;\n  classDef miss fill:#ffebee,stroke:#c62828,color:#b71c1c;"/*MMD_END*/;
+const SOURCES = /*SRC_START*/{"r":"FRD — 비교과 운영 통계 체계 도입 (강좌 운영 + 수강자·이수 현황)","sc":"LXCCUP-430 USD — 코스카탈로그 통계 고도화(강좌 운영 + 수강자·이수)","ux":"URD — 비교과 운영 통계 체계 도입 (강좌 운영 + 수강자·이수 현황 통합)"}/*SRC_END*/;
+
+const stage = document.getElementById('stage');
+const canvas = document.getElementById('canvas');
+const tip = document.getElementById('tip');
+
+const byId = new Map(DATA.nodes.map(function (n) { return [n.id, n]; }));
+const adj = new Map(DATA.nodes.map(function (n) { return [n.id, new Set()]; }));
+for (const e of DATA.edges) { if (adj.get(e.source)) adj.get(e.source).add(e.target); if (adj.get(e.target)) adj.get(e.target).add(e.source); }
+
+let s = 1, tx = 0, ty = 0, gw = 0, gh = 0;
+let root = null, seq = 0;
+let nodeEl = new Map();
+
+mermaid.initialize({ startOnLoad: false, theme: 'base', flowchart: { htmlLabels: true, curve: 'basis', nodeSpacing: 22, rankSpacing: 60 } });
+
+function mmId(id) { return id.replace(/-/g, '_'); }
+function mmLabel(v) { return String(v == null ? '' : v).replace(/"/g, "'"); }
+function classOf(n) { return n.resolved === false ? 'miss' : (n.type === 'r' ? (n.priority === 'P1' ? 'r1' : 'r0') : n.type); }
+const CLASSDEFS = [
+  '  classDef sc fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20;',
+  '  classDef r0 fill:#e3f2fd,stroke:#1565c0,color:#0d47a1;',
+  '  classDef r1 fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c;',
+  '  classDef ux fill:#fff3e0,stroke:#ef6c00,color:#e65100;',
+  '  classDef miss fill:#ffebee,stroke:#c62828,color:#b71c1c;'
+];
+function buildMmd(ids) {
+  const set = new Set(ids);
+  const lines = ['graph LR'];
+  for (const n of DATA.nodes) { if (!set.has(n.id)) continue; lines.push('  ' + mmId(n.id) + '["' + mmLabel(n.id) + '<br/>' + mmLabel(n.label) + '"]:::' + classOf(n)); }
+  for (const e of DATA.edges) { if (set.has(e.source) && set.has(e.target)) lines.push('  ' + mmId(e.source) + ' --> ' + mmId(e.target)); }
+  return lines.concat(CLASSDEFS).join('\n');
+}
+function neighborhood(id) { const a = [id]; (adj.get(id) || new Set()).forEach(function (x) { a.push(x); }); return a; }
+
+async function show(src) {
+  stage.style.opacity = '0';
+  const out = await mermaid.render('g' + (seq++), src);
+  stage.innerHTML = out.svg;
+  root = stage.querySelector('svg');
+  const vb = root.viewBox && root.viewBox.baseVal;
+  gw = (vb && vb.width) ? vb.width : root.getBBox().width;
+  gh = (vb && vb.height) ? vb.height : root.getBBox().height;
+  root.removeAttribute('width'); root.removeAttribute('height');
+  root.style.width = gw + 'px'; root.style.height = gh + 'px'; root.style.maxWidth = 'none';
+  wire();
+  fit();
+  stage.style.opacity = '1';
+  const loading = document.getElementById('loading'); if (loading) loading.remove();
+}
+
+function wire() {
+  nodeEl = new Map();
+  function nodeDocId(el) {
+    const txt = el.textContent || '';
+    const m = txt.match(/(UX-[A-Z0-9]+-\d{3}|R-\d{3}|SC-\d{2})/);
+    if (m && byId.has(m[1])) return m[1];
+    const raw = el.id.replace(/^flowchart-/, '').replace(/-\d+$/, '').replace(/_/g, '-');
+    return byId.has(raw) ? raw : null;
+  }
+  stage.querySelectorAll('.node').forEach(function (el) {
+    const docId = nodeDocId(el);
+    if (!docId) return;
+    nodeEl.set(docId, el);
+    el.addEventListener('dblclick', function (ev) { ev.stopPropagation(); show(buildMmd(neighborhood(docId))); });
+    el.addEventListener('mouseenter', function (ev) { showTip(ev, docId); });
+    el.addEventListener('mousemove', moveTip);
+    el.addEventListener('mouseleave', hideTip);
+  });
+}
+
+function esc(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function srcOf(type) { return (SOURCES && SOURCES[type]) || ({ r: 'FRD', sc: 'USD', ux: 'URD' }[type]) || ''; }
+function showTip(ev, id) {
+  const n = byId.get(id);
+  const main = id + ' — ' + (n && n.full ? n.full : id);
+  const src = n ? srcOf(n.type) : '';
+  tip.innerHTML = '<div>' + esc(main) + '</div>' + (src ? '<div class="tip-src">출처: ' + esc(src) + '</div>' : '');
+  tip.style.opacity = '1';
+  moveTip(ev);
+}
+function moveTip(ev) { const r = canvas.getBoundingClientRect(); tip.style.left = (ev.clientX - r.left + 12) + 'px'; tip.style.top = (ev.clientY - r.top + 12) + 'px'; }
+function hideTip() { tip.style.opacity = '0'; }
+
+document.getElementById('reset').addEventListener('click', function () { show(MERMAID); });
+
+function zoomApply() { if (!root) return; root.style.transformOrigin = '0 0'; root.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + s + ')'; }
+function fit() {
+  const cw = canvas.clientWidth || 800, ch = canvas.clientHeight || 600;
+  const sc = Math.min(cw / (gw || cw), ch / (gh || ch)) * 0.95;
+  s = (isFinite(sc) && sc > 0) ? Math.min(sc, 1.5) : 1;
+  tx = Math.max(0, (cw - gw * s) / 2);
+  ty = Math.max(0, (ch - gh * s) / 2);
+  zoomApply();
+}
+document.getElementById('zin').addEventListener('click', function () { s = Math.min(4, s * 1.2); zoomApply(); });
+document.getElementById('zout').addEventListener('click', function () { s = Math.max(0.2, s / 1.2); zoomApply(); });
+document.getElementById('zfit').addEventListener('click', fit);
+canvas.addEventListener('wheel', function (ev) {
+  ev.preventDefault();
+  const r = canvas.getBoundingClientRect();
+  const mx = ev.clientX - r.left, my = ev.clientY - r.top;
+  const f = ev.deltaY < 0 ? 1.1 : (1 / 1.1);
+  const ns = Math.max(0.2, Math.min(4, s * f));
+  tx = mx - (mx - tx) * (ns / s); ty = my - (my - ty) * (ns / s); s = ns; zoomApply();
+}, { passive: false });
+let drag = null;
+canvas.addEventListener('pointerdown', function (ev) {
+  if (ev.target.closest && ev.target.closest('.node')) return;
+  drag = { x: ev.clientX, y: ev.clientY, tx: tx, ty: ty };
+  canvas.setPointerCapture(ev.pointerId);
+});
+canvas.addEventListener('pointermove', function (ev) { if (!drag) return; tx = drag.tx + (ev.clientX - drag.x); ty = drag.ty + (ev.clientY - drag.y); zoomApply(); });
+canvas.addEventListener('pointerup', function () { drag = null; });
+canvas.addEventListener('dblclick', function (ev) { if (ev.target.closest && ev.target.closest('.node')) return; show(MERMAID); });
+
+await show(MERMAID);
+</script>
+</body>
+</html>
